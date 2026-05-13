@@ -1,0 +1,268 @@
+<!-- ============================================================
+     PARTICLES.JS + ANTIGRAVITY BLOB BACKGROUND
+     OPTIMIZED FOR body { zoom: 96% }
+     WordPress + Elementor HTML Widget (anywhere on page)
+     ============================================================
+     ★ EASY SETTINGS:
+     PARTICLE COUNT    → particleCount
+     MOVE SPEED        → moveSpeed
+     PARTICLE SIZE     → size.value
+     PARTICLE OPACITY  → opacity.value
+     LINE DISTANCE     → line_linked.distance
+     LINE OPACITY      → line_linked.opacity
+     LINE WIDTH        → line_linked.width
+     HOVER REPULSE     → repulse.distance
+     CLICK ADD COUNT   → CLICK_ADD_COUNT
+     BLOB COLORS       → blobConfig.blobs[].color
+     BASE BG COLOR     → blobConfig.baseColor
+     ============================================================ -->
+
+<canvas id="pjs-blob-canvas"></canvas>
+
+<style>
+  /* ── INSTANT FULL-SCREEN — set before any JS runs ────────────
+     width/height are overridden by JS immediately,
+     but this CSS ensures zero flash of small canvas on load
+  ──────────────────────────────────────────────────────────── */
+  #pjs-blob-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    /* 100vw/100vh as safe fallback before JS sets px values */
+    width: 100vw;
+    height: 100vh;
+    z-index: -1;
+    pointer-events: none;
+    /* Dark background visible instantly — no white flash */
+    background: #090b10;
+  }
+
+  #pjs-wrap {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+    margin: 0; padding: 0;
+    background: transparent;
+  }
+
+  #pjs-wrap canvas {
+    display: block;
+    position: absolute;
+    top: 0; left: 0;
+    width: 100% !important;
+    height: 100% !important;
+    pointer-events: none !important;
+    background: transparent;
+    margin: 0; padding: 0;
+  }
+</style>
+
+<!-- particles.js loads in <head> order — before DOM paint -->
+<script src="https://cdn.jsdelivr.net/npm/particles.js@2.0.0/particles.min.js"></script>
+
+<script>
+/* ============================================================
+   RUN IMMEDIATELY — no DOMContentLoaded wrapper.
+   By the time the browser parses this inline script,
+   the <canvas> above is already in the DOM so we can
+   size and start drawing right away — zero flash.
+============================================================ */
+
+var ZOOM            = 0.96;        /* body { zoom: 96% } */
+var CLICK_ADD_COUNT = 6;           /* ★ particles per click */
+
+/* True full-screen size regardless of zoom */
+function trueW() { return Math.round(Math.max(window.innerWidth  / ZOOM, screen.width));  }
+function trueH() { return Math.round(Math.max(window.innerHeight / ZOOM, screen.height)); }
+
+/* Browser mouse coords → true canvas coords */
+function toCanvas(x, y) { return { x: x / ZOOM, y: y / ZOOM }; }
+
+/* ── SIZE CANVAS INSTANTLY ────────────────────────────────────
+   Called synchronously right now, before first paint.
+   Canvas is full-screen from frame 0 — no resize flash.
+──────────────────────────────────────────────────────────── */
+var blobCanvas = document.getElementById("pjs-blob-canvas");
+var ctx        = blobCanvas.getContext("2d", { alpha: false });
+var bw, bh;
+
+function sizeBlob() {
+  var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  bw = trueW(); bh = trueH();
+  blobCanvas.style.width  = bw + "px";
+  blobCanvas.style.height = bh + "px";
+  blobCanvas.width  = bw * dpr;
+  blobCanvas.height = bh * dpr;
+  ctx.scale(dpr, dpr);
+}
+sizeBlob(); /* ← runs immediately, before browser paints */
+window.addEventListener("resize", sizeBlob);
+
+/* ── BLOB CONFIG ──────────────────────────────────────────── */
+var blobTime = 0;
+var blobConfig = {
+  baseColor: "#090b10",
+  blobs: [
+    { cx:0.2, cy:0.2, rx:0.6, ry:0.6, color:"rgba(66,133,244,0.12)",  speed:0.0008, dir: 1 },
+    { cx:0.8, cy:0.8, rx:0.6, ry:0.6, color:"rgba(234,67,53,0.12)",   speed:0.0010, dir:-1 },
+    { cx:0.5, cy:0.5, rx:0.7, ry:0.7, color:"rgba(251,188,5,0.08)",   speed:0.0007, dir: 1 },
+    { cx:0.2, cy:0.8, rx:0.5, ry:0.5, color:"rgba(52,168,83,0.12)",   speed:0.0012, dir:-1 }
+  ]
+};
+
+/* Draw first frame immediately so background is visible
+   before anything else on the page renders             */
+function drawBlobs() {
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = blobConfig.baseColor;
+  ctx.fillRect(0, 0, bw, bh);
+  blobConfig.blobs.forEach(function (blob, i) {
+    var xOff = Math.sin(blobTime * blob.speed * 10 + i) * 0.3 * blob.dir;
+    var yOff = Math.cos(blobTime * blob.speed *  8 + i) * 0.3 * blob.dir;
+    var x = (blob.cx + xOff) * bw;
+    var y = (blob.cy + yOff) * bh;
+    var r = Math.max(bw, bh) * blob.rx;
+    var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, blob.color);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalCompositeOperation = "screen";
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  });
+  blobTime++;
+}
+drawBlobs(); /* ← first frame drawn instantly */
+
+/* Animation loop */
+var blobVisible = true;
+document.addEventListener("visibilitychange", function () { blobVisible = !document.hidden; });
+(function blobLoop() { if (blobVisible) drawBlobs(); requestAnimationFrame(blobLoop); })();
+
+/* ── PARTICLES.JS — init after DOM ready ──────────────────────
+   particles.js needs the container div in DOM.
+   We create and append it right now (script runs after
+   the <canvas> so body exists), then init immediately.
+──────────────────────────────────────────────────────────── */
+if (!window.__pjsReady) {
+  window.__pjsReady = true;
+
+  var wrap = document.createElement("div");
+  wrap.id = "pjs-wrap";
+
+  /* Size wrap before appending — no layout flash */
+  wrap.style.width  = trueW() + "px";
+  wrap.style.height = trueH() + "px";
+  document.body.appendChild(wrap);
+
+  window.addEventListener("resize", function () {
+    wrap.style.width  = trueW() + "px";
+    wrap.style.height = trueH() + "px";
+  });
+
+  var vw = window.innerWidth;
+  var particleCount = vw <= 768 ? 28 : vw <= 1024 ? 42 : 60; /* ★ counts */
+  var moveSpeed     = vw <= 768 ? 0.7 : 1.2;                  /* ★ speed  */
+
+  particlesJS("pjs-wrap", {
+    particles: {
+      number: { value: particleCount, density: { enable: true, value_area: 900 } },
+      color:  { value: ["#2d68ff", "#eff5f2", "#2d68ff", "#eff5f2", "#2d68ff"] },
+      shape:  { type: "circle" },
+      opacity: {
+        value: 0.8,              /* ★ opacity — slightly increased */
+        random: true,
+        anim: { enable: true, speed: 0.6, opacity_min: 0.3, sync: false }
+      },
+      size: {
+        value: 4,                /* ★ particle dot size — increased */
+        random: true,
+        anim: { enable: true, speed: 1.5, size_min: 1.5, sync: false }
+      },
+      line_linked: {
+        enable: true,
+        distance: 150,           /* ★ max line distance */
+        color: "#ffffff",
+        opacity: 0.35,           /* ★ line opacity — increased */
+        width: 1.8               /* ★ line width — thicker */
+      },
+      move: {
+        enable: true, speed: moveSpeed,
+        direction: "none", random: true, straight: false,
+        out_mode: "bounce", bounce: false,
+        attract: { enable: false }
+      }
+    },
+    interactivity: {
+      detect_on: "canvas",       /* manual coord injection below */
+      events: {
+        onhover: { enable: true,  mode: "repulse" },
+        onclick:  { enable: false, mode: "push"   },
+        resize:   true
+      },
+      modes: {
+        repulse: { distance: 100, duration: 0.4 } /* ★ tuned for 96% zoom */
+      }
+    },
+    retina_detect: false
+  });
+
+  /* ── 96% ZOOM MOUSE CORRECTION ──────────────────────────────
+     clientX/Y arrive pre-scaled by zoom:0.96.
+     Dividing by 0.96 maps them to true canvas pixels.
+     Result: hover and click land exactly on the cursor.
+  ──────────────────────────────────────────────────────────── */
+  function patchMouse() {
+    if (!window.pJSDom || !window.pJSDom.length) {
+      setTimeout(patchMouse, 100); return;
+    }
+    var pjs = window.pJSDom[window.pJSDom.length - 1].pJS;
+
+    /* Hover repulse — exact position */
+    window.addEventListener("mousemove", function (e) {
+      var v = toCanvas(e.clientX, e.clientY);
+      pjs.interactivity.mouse.pos_x = v.x;
+      pjs.interactivity.mouse.pos_y = v.y;
+      pjs.interactivity.status = "mousemove";
+    }, { passive: true });
+
+    window.addEventListener("mouseleave", function () {
+      pjs.interactivity.status = "mouseleave";
+    });
+
+    /* Click — spawn particles exactly at cursor using
+       pJS internal pushParticles() for full lifecycle  */
+    window.addEventListener("click", function (e) {
+      var v = toCanvas(e.clientX, e.clientY);
+      if (pjs.fn && pjs.fn.modes && pjs.fn.modes.pushParticles) {
+        pjs.fn.modes.pushParticles.call(pjs, CLICK_ADD_COUNT, {
+          pos_x: v.x, pos_y: v.y
+        });
+      }
+    });
+  }
+  patchMouse();
+
+  /* Canvas resize */
+  var rzTimer;
+  window.addEventListener("resize", function () {
+    clearTimeout(rzTimer);
+    rzTimer = setTimeout(function () {
+      var c = document.querySelector("#pjs-wrap canvas");
+      if (c) { c.width = trueW(); c.height = trueH(); }
+    }, 300);
+  });
+}
+</script>
+<!-- ============================================================
+     END
+     Load order (all synchronous, before first paint):
+     1. CSS sets canvas to 100vw/100vh as instant fallback
+     2. JS sizeBlob() sets true px size immediately
+     3. drawBlobs() paints first frame before page renders
+     4. particles.js appended and inited right after
+     Result: full-screen background visible from frame 0
+     No top-left flash. No resize animation on load.
+============================================================ -->
